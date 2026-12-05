@@ -1,5 +1,5 @@
 """
-ANN Regression Predictor – Flask app (Vercel-ready)
+Credit Balance Predictor – Flask app (Vercel-ready)
 Reads Keras weights directly from ANNReg.pkl and runs them with NumPy (no TensorFlow needed).
 Files needed in repo root: app.py, requirements.txt, ANNReg.pkl
 """
@@ -8,22 +8,43 @@ import numpy as np
 from flask import Flask, jsonify, request, Response
 
 # ═════════════════════════ CONFIG – EDIT THIS ═════════════════════════
-APP_TITLE    = "ANN Predictor"
-TARGET_NAME  = "Predicted value"     # e.g. "House price", "Insurance charge"
-UNIT         = ""                    # e.g. "₹", "kg", "%"
-UNIT_PREFIX  = False                 # True -> "₹ 1,200"   False -> "1,200 kg"
+APP_TITLE    = "Credit Balance Predictor"
+TARGET_NAME  = "Credit card balance"
+UNIT         = "$"
+UNIT_PREFIX  = True                  # True -> "$ 1,200"   False -> "1,200 kg"
 DECIMALS     = 2
-TARGET_RANGE = None                  # e.g. (0, 100) = min/max of training target, or None
+TARGET_RANGE = (0, 2000)             # typical min/max of the training target (Balance)
 
-# Exactly 10 features, in the SAME ORDER used during training.
+# Same order as: X = df[['Income','Limit','Rating','Cards','Age','Education',
+#                        'Gender','Student','Married','Ethnicity']]
+# For dropdowns, "value" must be the number your model was trained with (label-encoding).
 FEATURES = [
-    {"key": f"f{i}", "label": f"Feature {i}", "hint": "", "unit": "",
-     "min": 0, "max": 100, "default": 50, "step": 1}
-    for i in range(1, 11)
+    {"key": "income", "label": "Income", "unit": "$ thousand", "hint": "Annual income in $1,000s",
+     "min": 10, "max": 190, "default": 33, "step": 0.1},
+    {"key": "limit", "label": "Credit Limit", "unit": "$", "hint": "Maximum credit limit",
+     "min": 800, "max": 14000, "default": 4600, "step": 1},
+    {"key": "rating", "label": "Credit Rating", "unit": "score", "hint": "Credit rating score",
+     "min": 90, "max": 990, "default": 344, "step": 1},
+    {"key": "cards", "label": "Number of Cards", "unit": "", "hint": "Credit cards held",
+     "min": 1, "max": 9, "default": 3, "step": 1},
+    {"key": "age", "label": "Age", "unit": "years", "hint": "Age in years",
+     "min": 18, "max": 100, "default": 56, "step": 1},
+    {"key": "education", "label": "Education", "unit": "years", "hint": "Years of education",
+     "min": 5, "max": 20, "default": 14, "step": 1},
+    {"key": "gender", "label": "Gender", "unit": "", "hint": "",
+     "min": 0, "max": 1, "default": 1,
+     "options": [{"label": "Male", "value": 0}, {"label": "Female", "value": 1}]},
+    {"key": "student", "label": "Student", "unit": "", "hint": "",
+     "min": 0, "max": 1, "default": 0,
+     "options": [{"label": "No", "value": 0}, {"label": "Yes", "value": 1}]},
+    {"key": "married", "label": "Married", "unit": "", "hint": "",
+     "min": 0, "max": 1, "default": 1,
+     "options": [{"label": "No", "value": 0}, {"label": "Yes", "value": 1}]},
+    {"key": "ethnicity", "label": "Ethnicity", "unit": "", "hint": "",
+     "min": 0, "max": 2, "default": 2,
+     "options": [{"label": "African American", "value": 0}, {"label": "Asian", "value": 1},
+                 {"label": "Caucasian", "value": 2}]},
 ]
-# Example of a real feature:
-# {"key": "age", "label": "Age", "hint": "Customer age in years", "unit": "yrs",
-#  "min": 18, "max": 80, "default": 35, "step": 1}
 
 INPUT_SCALER  = None   # e.g. {"mean": [10 numbers], "scale": [10 numbers]}  (StandardScaler)
 TARGET_SCALER = None   # e.g. {"mean": 0.0, "scale": 1.0}
@@ -156,7 +177,7 @@ def predict():
     try:
         x = parse((request.get_json(silent=True) or {}).get("values", {}))
     except (KeyError, TypeError, ValueError):
-        return jsonify(error="Please fill every field with a valid number."), 400
+        return jsonify(error="Please fill every field with a valid value."), 400
     try:
         value = float(run(x.reshape(1, -1))[0])
         lines, drivers, pct, warns = explain(x, value)
@@ -169,9 +190,10 @@ def predict():
 
 @app.post("/api/sweep")
 def sweep():
-    """What-if curve: vary ONE feature across its range, keep the others fixed."""
+    """What-if curve: vary ONE numeric feature across its range, keep the others fixed."""
     body = request.get_json(silent=True) or {}
-    idx = next((i for i, f in enumerate(FEATURES) if f["key"] == body.get("key")), None)
+    idx = next((i for i, f in enumerate(FEATURES)
+                if f["key"] == body.get("key") and not f.get("options")), None)
     if idx is None:
         return jsonify(error="Unknown feature."), 400
     try:
@@ -234,11 +256,11 @@ h1 span{background:linear-gradient(90deg,var(--jade),var(--coral));-webkit-backg
 .fields{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}@media(max-width:560px){.fields{grid-template-columns:1fr}}
 .f{background:var(--s2);border:1px solid var(--line);border-radius:16px;padding:12px 14px;transition:.2s}
 .f label{display:flex;justify-content:space-between;font-weight:700;font-size:.85rem}.f label small{color:var(--muted);font-weight:500}
-.row{display:flex;gap:10px;align-items:center;margin-top:8px}
-.f input[type=number]{width:96px;padding:7px 9px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 .92rem 'JetBrains Mono',monospace}
+.row{margin-top:8px}
+.f input[type=number],.f select{width:100%;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:600 .95rem 'JetBrains Mono',monospace}
+.f select{font-family:Manrope,sans-serif;cursor:pointer}
 .f input:focus,select:focus{outline:2px solid var(--jade);outline-offset:1px}
 .f.warn{border-color:var(--coral);background:var(--coral-s)}
-input[type=range]{flex:1;min-width:0;accent-color:var(--jade)}
 .hint{font-size:.74rem;color:var(--muted);margin-top:5px;min-height:1em}
 .acts{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:18px}
 .switch{display:flex;gap:8px;align-items:center;font-size:.85rem;color:var(--muted);cursor:pointer}
@@ -257,7 +279,7 @@ input[type=range]{flex:1;min-width:0;accent-color:var(--jade)}
 .drv .n{font:600 .78rem 'JetBrains Mono',monospace;text-align:right}
 .up{background:var(--jade);color:var(--jade)}.dn{background:var(--coral);color:var(--coral)}
 .drv span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-select{padding:7px 10px;border-radius:10px;border:1px solid var(--line);background:var(--s2);color:var(--ink);font:600 .85rem Manrope}
+#sel{padding:7px 10px;border-radius:10px;border:1px solid var(--line);background:var(--s2);color:var(--ink);font:600 .85rem Manrope}
 .chart svg{width:100%;height:auto;display:block}.chart text{fill:var(--muted);font:600 10px Manrope,sans-serif}
 .read{font:600 .82rem 'JetBrains Mono',monospace;min-height:1.4em;text-align:center;color:var(--ink);margin-top:4px}
 table{width:100%;border-collapse:collapse;font-size:.82rem}td,th{padding:7px 4px;text-align:left;border-bottom:1px solid var(--line)}th{color:var(--muted);font-weight:600}
@@ -268,7 +290,7 @@ td.v{font-family:'JetBrains Mono',monospace;font-weight:700}
 <div class="wrap">
 <header><div class="brand"><div class="logo">∑</div><span id="brand"></span></div>
 <button class="btn" id="theme" aria-label="Toggle theme">🌙 Dark</button></header>
-<h1><span id="h1"></span></h1><p class="sub">Enter your values, press <b>Predict</b> (or <kbd>Ctrl</kbd>+<kbd>Enter</kbd>) and get a plain-language answer with charts.</p>
+<h1><span id="h1"></span></h1><p class="sub">Enter the customer details, press <b>Predict</b> (or <kbd>Ctrl</kbd>+<kbd>Enter</kbd>) and get a plain-language answer with charts.</p>
 <div class="grid">
  <div class="col">
   <section class="card">
@@ -319,23 +341,28 @@ function setTheme(t){document.documentElement.dataset.theme=t;$('theme').textCon
 let st=null;try{st=localStorage.getItem('theme')}catch(e){}
 setTheme(st||(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light'));
 $('theme').onclick=()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
-/* form */
+/* form: number boxes for numeric features, dropdowns for categories */
 C.features.forEach(f=>{
  const d=document.createElement('div');d.className='f';
- d.innerHTML=`<label><span></span><small></small></label><div class="row"><input type="range"><input type="number"></div><div class="hint"></div>`;
- d.querySelector('span').textContent=f.label;d.querySelector('small').textContent=f.unit||'';d.querySelector('.hint').textContent=f.hint||'';
- const [r,n]=d.querySelectorAll('input');
- r.min=f.min;r.max=f.max;r.step=f.step||'any';r.value=f.default;n.step=f.step||'any';n.value=f.default;
- r.oninput=()=>{n.value=r.value;chg(f)};n.oninput=()=>{r.value=n.value;chg(f)};
- f.r=r;f.n=n;f.d=d;$('fields').appendChild(d);
- const o=document.createElement('option');o.value=f.key;o.textContent=f.label;$('sel').appendChild(o)});
+ d.innerHTML=`<label><span></span><small></small></label><div class="row"></div><div class="hint"></div>`;
+ d.querySelector('span').textContent=f.label;d.querySelector('small').textContent=f.unit||'';
+ d.querySelector('.hint').textContent=f.hint||(f.options?'':'Typical range: '+f.min+' – '+f.max);
+ let n;
+ if(f.options){n=document.createElement('select');f.options.forEach(o=>{const e=document.createElement('option');e.value=o.value;e.textContent=o.label;n.appendChild(e)})}
+ else{n=document.createElement('input');n.type='number';n.step=f.step||'any'}
+ n.value=f.default;d.querySelector('.row').appendChild(n);
+ n.oninput=()=>chg(f);f.n=n;f.d=d;$('fields').appendChild(d);
+ if(!f.options){const o=document.createElement('option');o.value=f.key;o.textContent=f.label;$('sel').appendChild(o)}});
 function chg(f){const v=parseFloat(f.n.value);f.d.classList.toggle('warn',!isNaN(v)&&(v<f.min||v>f.max));drawRadar();
  if($('live').checked){clearTimeout(timer);timer=setTimeout(predict,350)}}
-function fill(fn){C.features.forEach(f=>{const v=fn(f);f.n.value=v;f.r.value=v;f.d.classList.toggle('warn',v<f.min||v>f.max)});drawRadar();
+function fill(fn){C.features.forEach(f=>{const v=fn(f);f.n.value=v;f.d.classList.toggle('warn',v<f.min||v>f.max)});drawRadar();
  if($('live').checked)predict();else toast('Values updated – press Predict')}
 const dec=f=>(String(f.step||1).split('.')[1]||'').length;
-document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{const p=b.dataset.p;
- fill(f=>p==='min'?f.min:p==='max'?f.max:p==='def'?f.default:+(f.min+Math.random()*(f.max-f.min)).toFixed(dec(f)))});
+function pick(f,p){
+ if(p==='def')return f.default;
+ if(f.options){const o=f.options;return p==='min'?o[0].value:p==='max'?o[o.length-1].value:o[Math.floor(Math.random()*o.length)].value}
+ return p==='min'?f.min:p==='max'?f.max:+(f.min+Math.random()*(f.max-f.min)).toFixed(dec(f))}
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>fill(f=>pick(f,b.dataset.p)));
 $('reset').onclick=()=>fill(f=>f.default);
 /* charts */
 function drawRadar(){
@@ -372,7 +399,7 @@ function spark(){
  const W=300,H=60,mn=Math.min(...v),mx=Math.max(...v),X=i=>8+i/(v.length-1)*(W-16),Y=x=>8+(1-(x-mn)/((mx-mn)||1))*(H-16);
  $('spark').innerHTML=`<svg viewBox="0 0 ${W} ${H}"><polyline points="${v.map((x,i)=>X(i)+','+Y(x)).join(' ')}" fill="none" stroke="var(--jade)" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${X(v.length-1)}" cy="${Y(v[v.length-1])}" r="4.5" fill="var(--coral)"/></svg>`}
 async function loadCurve(){
- if(!lastVals)return;
+ if(!lastVals||!$('sel').value)return;
  try{const r=await fetch('/api/sweep',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({values:lastVals,key:$('sel').value})});
   const j=await r.json();if(!r.ok)throw 0;$('whatif').hidden=false;line($('curve'),j.xs,j.ys,j.cx,j.cy,$('sel').value);$('read').textContent='Hover the chart to explore ✨'}catch(e){}}
 $('sel').onchange=loadCurve;
